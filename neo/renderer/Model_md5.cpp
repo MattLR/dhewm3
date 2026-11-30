@@ -58,6 +58,10 @@ idMD5Mesh::idMD5Mesh
 */
 idMD5Mesh::idMD5Mesh() {
 	scaledWeights	= NULL;
+	// Check how you do lists FIXME Dynamix
+	//morphWeights.SetGranularity(1);
+	//morphWeights[0] = NULL;
+	blendedWeights	= NULL;
 	weightIndex		= NULL;
 	shader			= NULL;
 	numTris			= 0;
@@ -72,6 +76,14 @@ idMD5Mesh::~idMD5Mesh
 */
 idMD5Mesh::~idMD5Mesh() {
 	Mem_Free16( scaledWeights );
+	// Do I cycle the Mem_Free or or can I just clear the list? FIXME Dynamix
+	//morphWeights.Clear();
+	//Mem_Free16(morphWeights);
+	for (int i = 0; i < morphWeights.Num(); i++) {
+		Mem_Free16(morphWeights[i]);
+	}
+	morphWeights.Clear();
+	Mem_Free16(blendedWeights);
 	Mem_Free16( weightIndex );
 	if ( deformInfo ) {
 		R_FreeDeformInfo( deformInfo );
@@ -87,6 +99,7 @@ idMD5Mesh::ParseMesh
 void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joints ) {
 	idToken		token;
 	idToken		name;
+	idToken		morphName;
 	int			num;
 	int			count;
 	int			jointnum;
@@ -174,8 +187,10 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 	//
 	// parse weights
 	//
+	int numMorphWeights;
 	parser.ExpectTokenString( "numweights" );
 	count = parser.ParseInt();
+	numMorphWeights = count;
 	if ( count < 0 ) {
 		parser.Error( "Invalid size: %d", count );
 	}
@@ -203,6 +218,7 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 
 	// create pre-scaled weights and an index for the vertex/joint lookup
 	scaledWeights = (idVec4 *) Mem_Alloc16( numWeights * sizeof( scaledWeights[0] ) );
+	blendedWeights = (idVec4*) Mem_Alloc16( numWeights * sizeof(blendedWeights[0] ) );
 	weightIndex = (int *) Mem_Alloc16( numWeights * 2 * sizeof( weightIndex[0] ) );
 	memset( weightIndex, 0, numWeights * 2 * sizeof( weightIndex[0] ) );
 
@@ -217,6 +233,75 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 		weightIndex[count * 2 - 1] = 1;
 	}
 
+	//tempWeights.Clear();
+	//numWeightsForVertex.Clear();  // Do this only if there are no morphs 
+	//firstWeightForVertex.Clear(); // Do this only if there are no morphs 
+
+	//
+	// parse one morphweights for testing
+	//
+	int numMorphs;
+	if (parser.CheckTokenString("morphs")) {
+
+		common->Printf("Mesh surface INSERT NAME has morphs\n");
+		numMorphs = parser.ParseInt();
+		count = numMorphWeights;
+		morphWeights.SetGranularity(1);
+		morphWeights.SetNum(numMorphs);
+
+		//if ( parser.CheckTokenString("morph") ) {
+		for ( int k = 0; k < numMorphs; k++ ) {
+			parser.ExpectTokenString("morph");
+			common->Printf("Found morph weights\n");
+			parser.ReadToken(&morphName); // For names later
+			if ( count < 0 ) {
+				parser.Error("Invalid size: %d", count);
+			}
+	
+			if (maxweight > count) {
+				parser.Warning("Vertices reference out of range weights in model (%d of %d weights).", maxweight, count);
+			}
+
+			//tempWeights.SetNum(count);
+
+			for ( i = 0; i < count; i++ ) {
+				parser.ExpectTokenString("weight");
+				parser.ParseInt();
+
+				jointnum = parser.ParseInt();
+				if ((jointnum < 0) || (jointnum >= numJoints)) {
+					parser.Error("Joint Index out of range(%d): %d", numJoints, jointnum);
+				}
+
+			tempWeights[i].joint = jointnum;
+			tempWeights[i].jointWeight = parser.ParseFloat();
+
+			parser.Parse1DMatrix(3, tempWeights[i].offset.ToFloatPtr());
+		}
+
+		// create pre-scaled weights and an index for the vertex/joint lookup
+		morphWeights[k] = (idVec4*)Mem_Alloc16(numWeights * sizeof(idVec4));
+		//weightIndex = (int*)Mem_Alloc16(numWeights * 2 * sizeof(weightIndex[0]));
+		//memset(weightIndex, 0, numWeights * 2 * sizeof(weightIndex[0]));
+
+		count = 0;
+		for (i = 0; i < texCoords.Num(); i++) {
+			num = firstWeightForVertex[i];
+			for (j = 0; j < numWeightsForVertex[i]; j++, num++, count++) {
+				morphWeights[k][count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
+				morphWeights[k][count].w = tempWeights[num].jointWeight;
+				//weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof(idJointMat);
+			}
+			//weightIndex[count * 2 - 1] = 1;
+		}
+	} // for end?
+
+		//tempWeights.Clear();
+		//numWeightsForVertex.Clear();
+		//firstWeightForVertex.Clear();
+	}
+
+	// No need to dup, fixme
 	tempWeights.Clear();
 	numWeightsForVertex.Clear();
 	firstWeightForVertex.Clear();
@@ -242,6 +327,13 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 		verts[i].Clear();
 		verts[i].st = texCoords[i];
 	}
+
+	SIMDProcessor->Memcpy(
+		blendedWeights,
+		scaledWeights,
+		numWeights * sizeof(scaledWeights[0])
+	);
+
 	TransformVerts( verts, joints );
 	deformInfo = R_BuildDeformInfo( texCoords.Num(), verts, tris.Num(), tris.Ptr(), shader->UseUnsmoothedTangents() );
 	Mem_FreeA( verts, onStack );
@@ -253,7 +345,7 @@ idMD5Mesh::TransformVerts
 ====================
 */
 void idMD5Mesh::TransformVerts( idDrawVert *verts, const idJointMat *entJoints ) {
-	SIMDProcessor->TransformVerts( verts, texCoords.Num(), entJoints, scaledWeights, weightIndex, numWeights );
+	SIMDProcessor->TransformVerts( verts, texCoords.Num(), entJoints, blendedWeights, weightIndex, numWeights );
 }
 
 /*
@@ -331,6 +423,19 @@ void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMa
 		for ( i = 0; i < deformInfo->numSourceVerts; i++ ) {
 			tri->verts[i].Clear();
 			tri->verts[i].st = texCoords[i];
+		}
+	}
+
+	// Just to check if this works
+	if ( morphWeights.Num() ) {
+		float morph, morph2, morphWeight;
+		morph = ent->shaderParms[SHADERPARM_MD3_FRAME];
+		morph2 = ent->shaderParms[SHADERPARM_MD3_LASTFRAME];
+		morphWeight = ent->shaderParms[SHADERPARM_MD3_BACKLERP];
+		//morphWeight = 0.01;
+		// Fix this later, scaledWeights should just become [0] and the blendweights should follow I think
+		for (int i = 0; i < numWeights; i++) {
+			blendedWeights[i].ToVec3() = scaledWeights[i].ToVec3() * (1.0f - morphWeight) + morphWeights[morph2][i].ToVec3() * morphWeight;
 		}
 	}
 

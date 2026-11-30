@@ -159,6 +159,9 @@ private:
 	idList<idVec2>				texCoords;			// texture coordinates
 	int							numWeights;			// number of weights
 	idVec4 *					scaledWeights;		// joint weights
+	idVec4*						blendedWeights;		// morph weights
+	idList<idVec4*>				morphWeights;
+
 	int *						weightIndex;		// pairs of: joint offset + bool true if next weight is for next vertex
 	const idMaterial *			shader;				// material applied to mesh
 	int							numTris;			// number of triangles
