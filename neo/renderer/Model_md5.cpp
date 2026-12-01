@@ -289,6 +289,8 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 			num = firstWeightForVertex[i];
 			for (j = 0; j < numWeightsForVertex[i]; j++, num++, count++) {
 				morphWeights[k][count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
+				// Store as delta
+				morphWeights[k][count].ToVec3() = morphWeights[k][count].ToVec3() - scaledWeights[count].ToVec3();
 				morphWeights[k][count].w = tempWeights[num].jointWeight;
 				//weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof(idJointMat);
 			}
@@ -432,10 +434,9 @@ void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMa
 		morph = ent->shaderParms[SHADERPARM_MD3_FRAME];
 		morph2 = ent->shaderParms[SHADERPARM_MD3_LASTFRAME];
 		morphWeight = ent->shaderParms[SHADERPARM_MD3_BACKLERP];
-		//morphWeight = 0.01;
-		// Fix this later, scaledWeights should just become [0] and the blendweights should follow I think
+		// Weights are stored as delta now so keep scaledWeights separate
 		for (int i = 0; i < numWeights; i++) {
-			blendedWeights[i].ToVec3() = scaledWeights[i].ToVec3() * (1.0f - morphWeight) + morphWeights[morph2][i].ToVec3() * morphWeight;
+			blendedWeights[i].ToVec3() = scaledWeights[i].ToVec3() + morphWeights[morph2][i].ToVec3() * morphWeight;
 		}
 	}
 
