@@ -314,8 +314,8 @@ public:
 	virtual void				ReadFromDemoFile( class idDemoFile *f ) = 0;
 	virtual void				WriteToDemoFile( class idDemoFile *f ) = 0;
 
-	//Dynamix
-	virtual void				SetJoint(int index, int parentNum, idStr name) = 0;
+	// Dynamix returns the number of morphs or 0 if the model does not support morphs
+	virtual int					NumMorphs( void ) const = 0;
 
 };
 

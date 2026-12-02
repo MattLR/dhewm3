@@ -67,6 +67,8 @@ idMD5Mesh::idMD5Mesh() {
 	numTris			= 0;
 	deformInfo		= NULL;
 	surfaceNum		= 0;
+	numMorphs		= 0;
+	morphsOffset	= 0;
 }
 
 /*
@@ -201,7 +203,7 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 
 	tempWeights.SetNum( count );
 
-	for( i = 0; i < count; i++ ) {
+	for ( i = 0; i < count; i++ ) {
 		parser.ExpectTokenString( "weight" );
 		parser.ParseInt();
 
@@ -223,9 +225,9 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 	memset( weightIndex, 0, numWeights * 2 * sizeof( weightIndex[0] ) );
 
 	count = 0;
-	for( i = 0; i < texCoords.Num(); i++ ) {
+	for ( i = 0; i < texCoords.Num(); i++ ) {
 		num = firstWeightForVertex[i];
-		for( j = 0; j < numWeightsForVertex[i]; j++, num++, count++ ) {
+		for ( j = 0; j < numWeightsForVertex[i]; j++, num++, count++ ) {
 			scaledWeights[count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
 			scaledWeights[count].w = tempWeights[num].jointWeight;
 			weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof( idJointMat );
@@ -240,25 +242,24 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 	//
 	// parse one morphweights for testing
 	//
-	int numMorphs;
-	if (parser.CheckTokenString("morphs")) {
-
-		common->Printf("Mesh surface INSERT NAME has morphs\n");
-		numMorphs = parser.ParseInt();
+	int morphs;
+	if ( parser.CheckTokenString("morphs") ) {
+		morphs = parser.ParseInt();
+		common->Printf("Mesh surface #%d has #%d morphs\n", surfaceNum, morphs);
 		count = numMorphWeights;
 		morphWeights.SetGranularity(1);
-		morphWeights.SetNum(numMorphs);
+		morphWeights.SetNum(morphs);
 
 		//if ( parser.CheckTokenString("morph") ) {
-		for ( int k = 0; k < numMorphs; k++ ) {
+		for ( int k = 0; k < morphs; k++ ) {
 			parser.ExpectTokenString("morph");
-			common->Printf("Found morph weights\n");
+			//common->Printf("Found morph weights\n");
 			parser.ReadToken(&morphName); // For names later
 			if ( count < 0 ) {
 				parser.Error("Invalid size: %d", count);
 			}
-	
-			if (maxweight > count) {
+
+			if ( maxweight > count ) {
 				parser.Warning("Vertices reference out of range weights in model (%d of %d weights).", maxweight, count);
 			}
 
@@ -269,38 +270,39 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 				parser.ParseInt();
 
 				jointnum = parser.ParseInt();
-				if ((jointnum < 0) || (jointnum >= numJoints)) {
+				if ( (jointnum < 0) || (jointnum >= numJoints) ) {
 					parser.Error("Joint Index out of range(%d): %d", numJoints, jointnum);
 				}
 
-			tempWeights[i].joint = jointnum;
-			tempWeights[i].jointWeight = parser.ParseFloat();
+				tempWeights[i].joint = jointnum;
+				tempWeights[i].jointWeight = parser.ParseFloat();
 
-			parser.Parse1DMatrix(3, tempWeights[i].offset.ToFloatPtr());
-		}
-
-		// create pre-scaled weights and an index for the vertex/joint lookup
-		morphWeights[k] = (idVec4*)Mem_Alloc16(numWeights * sizeof(idVec4));
-		//weightIndex = (int*)Mem_Alloc16(numWeights * 2 * sizeof(weightIndex[0]));
-		//memset(weightIndex, 0, numWeights * 2 * sizeof(weightIndex[0]));
-
-		count = 0;
-		for (i = 0; i < texCoords.Num(); i++) {
-			num = firstWeightForVertex[i];
-			for (j = 0; j < numWeightsForVertex[i]; j++, num++, count++) {
-				morphWeights[k][count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
-				// Store as delta
-				morphWeights[k][count].ToVec3() = morphWeights[k][count].ToVec3() - scaledWeights[count].ToVec3();
-				morphWeights[k][count].w = tempWeights[num].jointWeight;
-				//weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof(idJointMat);
+				parser.Parse1DMatrix(3, tempWeights[i].offset.ToFloatPtr());
 			}
-			//weightIndex[count * 2 - 1] = 1;
-		}
-	} // for end?
 
-		//tempWeights.Clear();
-		//numWeightsForVertex.Clear();
-		//firstWeightForVertex.Clear();
+			// create pre-scaled weights and an index for the vertex/joint lookup
+			morphWeights[k] = (idVec4*)Mem_Alloc16(numWeights * sizeof(idVec4));
+			//weightIndex = (int*)Mem_Alloc16(numWeights * 2 * sizeof(weightIndex[0]));
+			//memset(weightIndex, 0, numWeights * 2 * sizeof(weightIndex[0]));
+
+			count = 0;
+			for ( i = 0; i < texCoords.Num(); i++ ) {
+				num = firstWeightForVertex[i];
+				for ( j = 0; j < numWeightsForVertex[i]; j++, num++, count++ ) {
+					morphWeights[k][count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
+					// Store as delta
+					morphWeights[k][count].ToVec3() = morphWeights[k][count].ToVec3() - scaledWeights[count].ToVec3();
+					morphWeights[k][count].w = tempWeights[num].jointWeight;
+					//weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof(idJointMat);
+				}
+				//weightIndex[count * 2 - 1] = 1;
+			}
+			// for end?
+		   //tempWeights.Clear();
+		   //numWeightsForVertex.Clear();
+		   //firstWeightForVertex.Clear();
+		}
+		numMorphs = morphs;
 	}
 
 	// No need to dup, fixme
@@ -338,7 +340,7 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 
 	TransformVerts( verts, joints );
 	deformInfo = R_BuildDeformInfo( texCoords.Num(), verts, tris.Num(), tris.Ptr(), shader->UseUnsmoothedTangents() );
-	Mem_FreeA( verts, onStack );
+	Mem_FreeA( verts, onStack ); 
 }
 
 /*
@@ -429,15 +431,22 @@ void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMa
 	}
 
 	// Just to check if this works
-	if ( morphWeights.Num() ) {
+	if ( morphWeights.Num() && ent->morphWeights ) {
 		float morph, morph2, morphWeight;
 		morph = ent->shaderParms[SHADERPARM_MD3_FRAME];
 		morph2 = ent->shaderParms[SHADERPARM_MD3_LASTFRAME];
-		morphWeight = ent->shaderParms[SHADERPARM_MD3_BACKLERP];
+		//morphWeight = ent->shaderParms[SHADERPARM_MD3_BACKLERP];
+		morphWeight = ent->morphWeights[0];
 		// Weights are stored as delta now so keep scaledWeights separate
-		for (int i = 0; i < numWeights; i++) {
-			blendedWeights[i].ToVec3() = scaledWeights[i].ToVec3() + morphWeights[morph2][i].ToVec3() * morphWeight;
-		}
+		// Temp fixme
+			for ( int i = 0; i < numWeights; i++ ) {
+				blendedWeights[i].ToVec3() = scaledWeights[i].ToVec3();
+				// FIXME add the surface offset Dynamix
+				for ( int j = 0; j < numMorphs; j++ ) {
+					//blendedWeights[i].ToVec3() += morphWeights[j][i].ToVec3() * morphWeight;
+					blendedWeights[i].ToVec3() += morphWeights[j][i].ToVec3() * ent->morphWeights[j + morphsOffset];
+				}
+			}
 	}
 
 	if ( ent->shaderParms[ SHADERPARM_MD5_SKINSCALE ] != 0.0f ) {
@@ -619,6 +628,8 @@ void idRenderModelMD5::LoadModel() {
 	idJointQuat	*pose;
 	idMD5Joint	*joint;
 	idJointMat *poseMat3;
+	// Dynamix
+	int			morphs = 0;
 
 	if ( !purged ) {
 		PurgeModel();
@@ -683,6 +694,12 @@ void idRenderModelMD5::LoadModel() {
 	for( i = 0; i < meshes.Num(); i++ ) {
 		parser.ExpectTokenString( "mesh" );
 		meshes[ i ].ParseMesh( parser, defaultPose.Num(), poseMat3 );
+		meshes[i].morphsOffset = morphs;
+		morphs += meshes[i].numMorphs;
+	}
+	numMorphs = morphs;
+	if ( numMorphs ) {
+		common->Printf("Num morphs on model %s %d\n", Name(), numMorphs);
 	}
 
 	//
@@ -864,6 +881,7 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEnt
 		delete cachedModel;
 		return NULL;
 	}
+	// Dynamix add check for morphWeights mismatch
 
 	tr.pc.c_generateMd5++;
 
@@ -1080,4 +1098,14 @@ int	idRenderModelMD5::Memory() const {
 		total += R_DeformInfoMemoryUsed( mesh->deformInfo );
 	}
 	return total;
+}
+
+/*
+=====================
+idRenderModelMD5::NumMorphs
+=====================
+*/
+int idRenderModelMD5::NumMorphs( void ) const {
+
+	return numMorphs;
 }

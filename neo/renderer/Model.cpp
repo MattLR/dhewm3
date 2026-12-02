@@ -2338,3 +2338,12 @@ bool idRenderModelStatic::FindSurfaceWithId( int id, int &surfaceNum ) {
 	}
 	return false;
 }
+
+/*
+=================
+idRenderModelStatic::FindSurfaceWithId
+=================
+*/
+int idRenderModelStatic::NumMorphs( void ) const {
+	return 0;
+}

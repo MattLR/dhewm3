@@ -160,6 +160,9 @@ typedef struct renderEntity_s {
 	int						forceUpdate;			// force an update (NOTE: not a bool to keep this struct a multiple of 4 bytes)
 	int						timeGroup;
 	int						xrayIndex;
+
+	int						numMorphs;
+	float*					morphWeights;					// array of morph weights
 } renderEntity_t;
 
 
