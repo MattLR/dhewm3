@@ -98,7 +98,7 @@ idMD5Mesh::~idMD5Mesh() {
 idMD5Mesh::ParseMesh
 ====================
 */
-void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joints ) {
+void idMD5Mesh::ParseMesh( idLexer &parser, idLexer &parser2, int numJoints, const idJointMat *joints ) {
 	idToken		token;
 	idToken		name;
 	idToken		morphName;
@@ -243,66 +243,70 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 	// parse one morphweights for testing
 	//
 	int morphs;
-	if ( parser.CheckTokenString("morphs") ) {
-		morphs = parser.ParseInt();
-		common->Printf("Mesh surface #%d has #%d morphs\n", surfaceNum, morphs);
-		count = numMorphWeights;
-		morphWeights.SetGranularity(1);
-		morphWeights.SetNum(morphs);
+	if ( parser2.IsLoaded() ) {
+		parser2.ExpectTokenString("{");
+		if ( parser2.CheckTokenString("numMorphs") ) {
+			morphs = parser2.ParseInt();
+			// surfaceNum apparently isn't updated yet, FIXME
+			common->Printf("Mesh surface #%d has #%d morphs\n", surfaceNum, morphs);
+			count = numMorphWeights;
+			morphWeights.SetGranularity(1);
+			morphWeights.SetNum(morphs);
 
-		//if ( parser.CheckTokenString("morph") ) {
-		for ( int k = 0; k < morphs; k++ ) {
-			parser.ExpectTokenString("morph");
-			//common->Printf("Found morph weights\n");
-			parser.ReadToken(&morphName); // For names later
-			if ( count < 0 ) {
-				parser.Error("Invalid size: %d", count);
-			}
-
-			if ( maxweight > count ) {
-				parser.Warning("Vertices reference out of range weights in model (%d of %d weights).", maxweight, count);
-			}
-
-			//tempWeights.SetNum(count);
-
-			for ( i = 0; i < count; i++ ) {
-				parser.ExpectTokenString("weight");
-				parser.ParseInt();
-
-				jointnum = parser.ParseInt();
-				if ( (jointnum < 0) || (jointnum >= numJoints) ) {
-					parser.Error("Joint Index out of range(%d): %d", numJoints, jointnum);
+			//if ( parser.CheckTokenString("morph") ) {
+			for ( int k = 0; k < morphs; k++ ) {
+				parser2.ExpectTokenString("morph");
+				//common->Printf("Found morph weights\n");
+				parser2.ReadToken(&morphName); // For names later
+				if ( count < 0 ) {
+					parser2.Error("Invalid size: %d", count);
 				}
 
-				tempWeights[i].joint = jointnum;
-				tempWeights[i].jointWeight = parser.ParseFloat();
-
-				parser.Parse1DMatrix(3, tempWeights[i].offset.ToFloatPtr());
-			}
-
-			// create pre-scaled weights and an index for the vertex/joint lookup
-			morphWeights[k] = (idVec4*)Mem_Alloc16(numWeights * sizeof(idVec4));
-			//weightIndex = (int*)Mem_Alloc16(numWeights * 2 * sizeof(weightIndex[0]));
-			//memset(weightIndex, 0, numWeights * 2 * sizeof(weightIndex[0]));
-
-			count = 0;
-			for ( i = 0; i < texCoords.Num(); i++ ) {
-				num = firstWeightForVertex[i];
-				for ( j = 0; j < numWeightsForVertex[i]; j++, num++, count++ ) {
-					morphWeights[k][count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
-					// Store as delta
-					morphWeights[k][count].ToVec3() = morphWeights[k][count].ToVec3() - scaledWeights[count].ToVec3();
-					morphWeights[k][count].w = tempWeights[num].jointWeight;
-					//weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof(idJointMat);
+				if ( maxweight > count ) {
+					parser2.Warning("Vertices reference out of range weights in model (%d of %d weights).", maxweight, count);
 				}
-				//weightIndex[count * 2 - 1] = 1;
+
+				//tempWeights.SetNum(count);
+
+				for ( i = 0; i < count; i++ ) {
+					parser2.ExpectTokenString("weight");
+					parser2.ParseInt();
+
+					jointnum = parser2.ParseInt();
+					if ( (jointnum < 0) || (jointnum >= numJoints) ) {
+						parser2.Error("Joint Index out of range(%d): %d", numJoints, jointnum);
+					}
+
+					tempWeights[i].joint = jointnum;
+					tempWeights[i].jointWeight = parser2.ParseFloat();
+
+					parser2.Parse1DMatrix(3, tempWeights[i].offset.ToFloatPtr());
+				}
+
+				// create pre-scaled weights and an index for the vertex/joint lookup
+				morphWeights[k] = (idVec4*)Mem_Alloc16(numWeights * sizeof(idVec4));
+				//weightIndex = (int*)Mem_Alloc16(numWeights * 2 * sizeof(weightIndex[0]));
+				//memset(weightIndex, 0, numWeights * 2 * sizeof(weightIndex[0]));
+
+				count = 0;
+				for ( i = 0; i < texCoords.Num(); i++ ) {
+					num = firstWeightForVertex[i];
+					for ( j = 0; j < numWeightsForVertex[i]; j++, num++, count++ ) {
+						morphWeights[k][count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
+						// Store as delta
+						morphWeights[k][count].ToVec3() = morphWeights[k][count].ToVec3() - scaledWeights[count].ToVec3();
+						morphWeights[k][count].w = tempWeights[num].jointWeight;
+						//weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof(idJointMat);
+					}
+					//weightIndex[count * 2 - 1] = 1;
+				}
+				// for end?
+			   //tempWeights.Clear();
+			   //numWeightsForVertex.Clear();
+			   //firstWeightForVertex.Clear();
 			}
-			// for end?
-		   //tempWeights.Clear();
-		   //numWeightsForVertex.Clear();
-		   //firstWeightForVertex.Clear();
+			numMorphs = morphs;
 		}
-		numMorphs = morphs;
 	}
 
 	// No need to dup, fixme
@@ -310,6 +314,9 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 	numWeightsForVertex.Clear();
 	firstWeightForVertex.Clear();
 
+	if ( parser2.IsLoaded() ) {
+		parser2.ExpectTokenString("}");
+	}
 	parser.ExpectTokenString( "}" );
 
 	// update counters
@@ -625,11 +632,15 @@ void idRenderModelMD5::LoadModel() {
 	int			parentNum;
 	idToken		token;
 	idLexer		parser( LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS );
+	idLexer		parser2(LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS);
 	idJointQuat	*pose;
 	idMD5Joint	*joint;
 	idJointMat *poseMat3;
 	// Dynamix
 	int			morphs = 0;
+
+	// Getting garbage values sometimes, should be fine but checking
+	numMorphs = 0;
 
 	if ( !purged ) {
 		PurgeModel();
@@ -640,6 +651,18 @@ void idRenderModelMD5::LoadModel() {
 		MakeDefaultModel();
 		return;
 	}
+
+	// It's better for compatibility to have the morphs in a separate file, but there's a load of stuff set-up
+	// in parseMesh that makes it easier to just slot this all in rather than make separate function
+	// when I move to vertex storage this will change
+	idStr morphName = name.StripFileExtension();
+	morphName.Append(".md5w");
+	if ( !parser2.LoadFile(morphName) ) {
+		common->Printf("No morphs for this model %s\n", name.c_str());
+	} else {
+		common->Printf("Loaded morph weights from %s\n", morphName.c_str());
+	}
+
 
 	parser.ExpectTokenString( MD5_VERSION_STRING );
 	version = parser.ParseInt();
@@ -691,9 +714,9 @@ void idRenderModelMD5::LoadModel() {
 	}
 	parser.ExpectTokenString( "}" );
 
-	for( i = 0; i < meshes.Num(); i++ ) {
+	for ( i = 0; i < meshes.Num(); i++ ) {
 		parser.ExpectTokenString( "mesh" );
-		meshes[ i ].ParseMesh( parser, defaultPose.Num(), poseMat3 );
+		meshes[ i ].ParseMesh( parser, parser2, defaultPose.Num(), poseMat3 );
 		meshes[i].morphsOffset = morphs;
 		morphs += meshes[i].numMorphs;
 	}

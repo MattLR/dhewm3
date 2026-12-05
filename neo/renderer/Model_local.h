@@ -150,7 +150,7 @@ public:
 								idMD5Mesh();
 								~idMD5Mesh();
 
-	void						ParseMesh( idLexer &parser, int numJoints, const idJointMat *joints );
+	void						ParseMesh( idLexer &parser, idLexer& parser2, int numJoints, const idJointMat *joints );
 	void						UpdateSurface( const struct renderEntity_s *ent, const idJointMat *joints, modelSurface_t *surf );
 	idBounds					CalcBounds( const idJointMat *joints );
 	int							NearestJoint( int a, int b, int c ) const;
@@ -206,7 +206,7 @@ private:
 	idList<idJointQuat>			defaultPose;
 	idList<idMD5Mesh>			meshes;
 	// Dynamix
-	 int						numMorphs;
+	int							numMorphs;
 
 	void						CalculateBounds( const idJointMat *joints );
 	void						GetFrameBounds( const renderEntity_t *ent, idBounds &bounds ) const;
