@@ -85,6 +85,12 @@ typedef struct {
 	int						channel;
 } jointInfo_t;
 
+// Dynamix - morphs
+typedef struct {
+	idStr					name;
+	idList<int>				indices;
+} morphIndices_t;
+
 //
 // joint modifier modes.  make sure to change script/doom_defs.script if you add any, or change their order.
 //
@@ -351,14 +357,20 @@ public:
 	const idDeclSkin *			GetSkin( void ) const;
 	const char *				GetModelName( void ) const;
 	const idList<jointInfo_t> &	Joints( void ) const;
+	const idList<morphIndices_t>& Morphs( void ) const; // Dynamix - morphs
 	const int *					JointParents( void ) const;
 	int							NumJoints( void ) const;
+	int							NumMorphs(void) const; // Dynamix - morphs
 	const jointInfo_t *			GetJoint( int jointHandle ) const;
 	const char *				GetJointName( int jointHandle ) const;
 	int							NumJointsOnChannel( int channel ) const;
 	const int *					GetChannelJoints( int channel ) const;
 
 	const idVec3 &				GetVisualOffset( void ) const;
+
+	// Dynamix
+	void						SetupMorphWeights( int* numMorphs, float** jointList ) const;
+	void						AddIndices( const char* indicesString, morphIndices_t& morphIndex ) const;
 
 private:
 	void						CopyDecl( const idDeclModelDef *decl );
@@ -372,6 +384,9 @@ private:
 	idRenderModel *				modelHandle;
 	idList<idAnim *>			anims;
 	const idDeclSkin *			skin;
+	// Dynamix
+	idList<morphIndices_t>		morphs;
+	int							numMorphs;
 };
 
 /*
@@ -623,6 +638,131 @@ private:
 	idHashTable<idMD5Anim *>	animations;
 	idStrList					jointnames;
 	idHashIndex					jointnamesHash;
+};
+
+// Dynamix
+typedef struct {
+	idStr	name;
+	idList<int>	indices;
+
+	int		startTime;
+	int 	rampTime;
+	int		holdTime;
+	int		rampDownTime;
+
+	bool	cycle;
+	int		cycleCount;		// how many times the morph has wrapped
+	int		phase;			// 0 = ramping up, 1 = holding, 2 = ramping down
+
+	// Will have different interp/curve types later when I work this out, also anim linked morphs at some point
+	// curve curve
+	float startWeight;
+	float targetWeight;
+} morph_t;
+
+/*
+==============================================================================================
+
+	dnMorphController
+
+==============================================================================================
+*/
+
+class dnMorphController {
+	friend class				idAnimator;
+public:
+	dnMorphController();
+	~dnMorphController();
+
+	//size_t						Allocated( void ) const;
+	//size_t						Size( void ) const;
+
+	void						Save(idSaveGame* savefile) const;					// archives object for save game file
+	void						Restore(idRestoreGame* savefile);					// unarchives object from save game file
+
+	void						SetEntity(idEntity* ent);
+	idEntity* GetEntity(void) const;
+
+	// Am I getting morphs from the model? I guess that makes sense
+	//void						GetJointList( const char *jointnames, idList<jointHandle_t> &jointList ) const;
+	void						GetMorphs(int* numMorphs, float** jointsPtr);
+
+
+	int							NumMorphs(void) const;
+	//const idAnim				*GetAnim( int index ) const;
+	//int						GetAnim( const char *name ) const;
+	//bool						HasAnim( const char *name ) const;
+
+	bool						IsMorphing(int currentTime) const;
+
+	idRenderModel* SetModel(const char* modelname);
+	idRenderModel* ModelHandle(void) const;
+	const idDeclModelDef* ModelDef(void) const;
+
+	void						ForceUpdate(void);
+	void						ClearForceUpdate(void);
+	bool						CreateMorphFrame(int animtime, bool force);
+	//bool						GetBounds( int currentTime, idBounds &bounds ); Maybe, don't think so though
+	void						SetUpLists(void);
+
+	// Work out if I need animBlend equivalent Dynamix
+	//idAnimBlend					*CurrentAnim( int channelNum );
+	//void						Clear( int channelNum, int currentTime, int cleartime );
+	void						CycleMorph(int animnum, int currenttime, int blendtime);
+	//void						PlayAnim( int channelNum, int animnum, int currenttime, int blendTime );
+	//void						PlaySequence // For lipsyncs and stuff later
+
+	void						ClearMorph(int morphNum); // when you have the list index
+	void						ClearMorph(idStr morphName); // normal way
+	void						ClearMorphs(jointHandle_t surface); // per surface
+	void						ClearAllMorphs(void); // whole entity
+	void						StartMorph(idStr morphName, int time);
+	void						StartMorphDetailed(idStr morphName, int rampTime, int holdTime, int rampDownTime, bool cycle, float startWeight, float targetWeight);
+	void						CalcBlendValues(void);
+
+	// Might be useful, morphs don't work in the same way but if you have a 
+	// global speed change I guess this could help
+	//void						SetPlaybackRate(float multiplier);
+	//void						SetPlaybackRate( const char* animName, float rate );
+	//void						SetPlaybackRate( int animHandle, float rate );
+
+	//void						ClearAllAnims( int currentTime, int cleartime );
+
+
+	//const animFlags_t			GetAnimFlags( int animnum ) const; Morph might have flags I guess?
+	//const char					*AnimName( int animnum ) const;
+	//const char					*AnimFullName( int animnum ) const;
+
+private:
+	void						FreeData(void);
+	//void						PushAnims( int channel, int currentTime, int blendTime );
+
+private:
+	const idDeclModelDef* modelDef;
+	idEntity* entity;
+
+	// I need the weights array if that's what I'm going with and a surface list maybe?
+	//idAnimBlend					channels[ ANIM_NumAnimChannels ][ ANIM_MaxAnimsPerChannel ];
+	//idJointMat *				joints;
+
+	int							numMorphWeights;
+	float* morphWeights;
+
+	idList<morph_t>				activeMorphs;
+
+	mutable int					lastTransformTime;		// mutable because the value is updated in CreateFrame
+	bool						forceUpdate;
+
+	//idBounds					frameBounds; Don't think so, but maybe later?
+
+	float						rateMultiplier;
+	// Values for current single morph blends
+	idList<int>					currentMorphDuration;
+	idList<float>				currentBlendWeight;
+	idList<float>				targetWeight;
+	idList<int>					blendStartTime;
+	idList<int>					blendEndTime;
+	bool						cycleMorph;
 };
 
 #endif /* !__ANIM_H__ */

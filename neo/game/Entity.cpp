@@ -1106,6 +1106,8 @@ void idEntity::SetModel( const char *modelname ) {
 	renderEntity.callback = NULL;
 	renderEntity.numJoints = 0;
 	renderEntity.joints = NULL;
+	renderEntity.numMorphs = 0;
+	renderEntity.morphWeights = NULL;
 	if ( renderEntity.hModel ) {
 		renderEntity.bounds = renderEntity.hModel->Bounds( &renderEntity );
 	} else {
@@ -1452,6 +1454,13 @@ bool idEntity::UpdateRenderEntity( renderEntity_s *renderEntity, const renderVie
 		return false;
 	}
 
+	// FIXME fix returning
+	dnMorphController* morphController = GetMorphController();
+	if ( morphController ) {
+		//return morphController->CreateMorphFrame( gameLocal.time, false );
+		morphController->CreateMorphFrame(gameLocal.time, false);
+	}
+
 	idAnimator *animator = GetAnimator();
 	if ( animator ) {
 		return animator->CreateFrame( gameLocal.time, false );
@@ -1486,6 +1495,17 @@ Subclasses will be responsible for allocating animator.
 ================
 */
 idAnimator *idEntity::GetAnimator( void ) {
+	return NULL;
+}
+
+/*
+================
+idEntity::GetMorphController
+
+Subclasses will be responsible for allocating animator.
+================
+*/
+dnMorphController* idEntity::GetMorphController(void) {
 	return NULL;
 }
 
@@ -4886,6 +4906,11 @@ const idEventDef EV_SetJointPos( "setJointPos", "ddv" );
 const idEventDef EV_SetJointAngle( "setJointAngle", "ddv" );
 const idEventDef EV_GetJointPos( "getJointPos", "d", 'v' );
 const idEventDef EV_GetJointAngle( "getJointAngle", "d", 'v' );
+// Dynamix - morphs
+const idEventDef EV_StartMorph("startMorph", "sd");
+const idEventDef EV_StartMorphDetailed("startMorphDetailed", "sddddff");
+const idEventDef EV_ClearMorph("clearMorph", "s");
+const idEventDef EV_ClearAllMorphs("clearAllMorphs");
 
 CLASS_DECLARATION( idEntity, idAnimatedEntity )
 	EVENT( EV_GetJointHandle,		idAnimatedEntity::Event_GetJointHandle )
@@ -4895,6 +4920,11 @@ CLASS_DECLARATION( idEntity, idAnimatedEntity )
 	EVENT( EV_SetJointAngle,		idAnimatedEntity::Event_SetJointAngle )
 	EVENT( EV_GetJointPos,			idAnimatedEntity::Event_GetJointPos )
 	EVENT( EV_GetJointAngle,		idAnimatedEntity::Event_GetJointAngle )
+	//Morphs
+	EVENT(EV_StartMorph, idAnimatedEntity::Event_StartMorph)
+	EVENT(EV_StartMorphDetailed, idAnimatedEntity::Event_StartMorphDetailed)
+	EVENT(EV_ClearMorph, idAnimatedEntity::Event_ClearMorph)
+	EVENT(EV_ClearAllMorphs, idAnimatedEntity::Event_ClearAllMorphs)
 END_CLASS
 
 /*
@@ -4904,6 +4934,7 @@ idAnimatedEntity::idAnimatedEntity
 */
 idAnimatedEntity::idAnimatedEntity() {
 	animator.SetEntity( this );
+	morphController.SetEntity( this );
 	damageEffects = NULL;
 }
 
@@ -4930,6 +4961,7 @@ archives object for save game file
 */
 void idAnimatedEntity::Save( idSaveGame *savefile ) const {
 	animator.Save( savefile );
+	morphController.Save( savefile );
 
 	// Wounds are very temporary, ignored at this time
 	//damageEffect_t			*damageEffects;
@@ -4944,12 +4976,15 @@ unarchives object from save game file
 */
 void idAnimatedEntity::Restore( idRestoreGame *savefile ) {
 	animator.Restore( savefile );
+	morphController.Restore( savefile );
 
 	// check if the entity has an MD5 model
 	if ( animator.ModelHandle() ) {
 		// set the callback to update the joints
 		renderEntity.callback = idEntity::ModelCallback;
 		animator.GetJoints( &renderEntity.numJoints, &renderEntity.joints );
+		// Dynamix - morphs
+		morphController.GetMorphs(&renderEntity.numMorphs, &renderEntity.morphWeights);
 		animator.GetBounds( gameLocal.time, renderEntity.bounds );
 		if ( modelDefHandle != -1 ) {
 			gameRenderWorld->UpdateEntityDef( modelDefHandle, &renderEntity );
@@ -5032,6 +5067,15 @@ idAnimator *idAnimatedEntity::GetAnimator( void ) {
 
 /*
 ================
+idAnimatedEntity::GetMorphController
+================
+*/
+dnMorphController* idAnimatedEntity::GetMorphController( void ) {
+	return &morphController;
+}
+
+/*
+================
 idAnimatedEntity::SetModel
 ================
 */
@@ -5051,6 +5095,8 @@ void idAnimatedEntity::SetModel( const char *modelname ) {
 	// set the callback to update the joints
 	renderEntity.callback = idEntity::ModelCallback;
 	animator.GetJoints( &renderEntity.numJoints, &renderEntity.joints );
+	// Dynamix - morphs
+	morphController.GetMorphs(&renderEntity.numMorphs, &renderEntity.morphWeights);
 	animator.GetBounds( gameLocal.time, renderEntity.bounds );
 
 	UpdateVisuals();
@@ -5411,4 +5457,48 @@ void idAnimatedEntity::Event_GetJointAngle( jointHandle_t jointnum ) {
 	idAngles ang = axis.ToAngles();
 	idVec3 vec( ang[ 0 ], ang[ 1 ], ang[ 2 ] );
 	idThread::ReturnVector( vec );
+}
+
+/*
+================
+idAnimatedEntity::Event_StartMorph
+
+returns the orientation of the joint in worldspace
+================
+*/
+void idAnimatedEntity::Event_StartMorph(const char* morphName, int time) {
+	morphController.StartMorph(morphName, time);
+}
+
+/*
+================
+idAnimatedEntity::Event_StartMorphDetailed
+
+returns the orientation of the joint in worldspace
+================
+*/
+void idAnimatedEntity::Event_StartMorphDetailed(const char* morphName, int upTime, int holdTime, int downTime, int cycle, float startWeight, float targetWeight) {
+	morphController.StartMorphDetailed(morphName, upTime, holdTime, downTime, cycle, startWeight, targetWeight);
+}
+
+/*
+================
+idAnimatedEntity::Event_ClearMorph
+
+returns the orientation of the joint in worldspace
+================
+*/
+void idAnimatedEntity::Event_ClearMorph(const char* morphName) {
+	morphController.ClearMorph(morphName);
+}
+
+/*
+================
+idAnimatedEntity::Event_ClearAllMorphs
+
+returns the orientation of the joint in worldspace
+================
+*/
+void idAnimatedEntity::Event_ClearAllMorphs(void) {
+	morphController.ClearAllMorphs();
 }

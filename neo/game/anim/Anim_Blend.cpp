@@ -2376,6 +2376,48 @@ void idDeclModelDef::SetupJoints( int *numJoints, idJointMat **jointList, idBoun
 
 /*
 =====================
+idDeclModelDef::SetupMorphWeights
+=====================
+*/
+void idDeclModelDef::SetupMorphWeights(int* numMorphWeights, float** morphWeights) const {
+
+	// I think all I need to do here is get numJoints and set up a zero list for the morph weights as there's no default pose
+	int					num;
+	//const idJointQuat	*pose;
+	float* list;
+
+	// This is already check in the anim joints bit
+/* 	if ( !modelHandle || modelHandle->IsDefaultModel() ) {
+		Mem_Free16( (*jointList) );
+		(*jointList) = NULL;
+		return;
+	} */
+
+	// get the number of morphs FIXME Dynamix
+	//That ain't it chief
+	num = modelHandle->NumMorphs();
+	//gameLocal.Printf("Number of morphs after geting it in SetupMorphWeights %d\n", num);
+	//num = 12;
+
+	if (!num) {
+		// No morphs, do I need special handling? Dynamix
+		//return;
+	}
+
+	list = (float*)Mem_Alloc16(num * sizeof(list[0]));
+
+	memset(list, 0, num * sizeof(list[0]));
+	// set up initial pose for model (with no pose, model is just a jumbled mess)
+	//list = (idJointMat *) Mem_Alloc16( num * sizeof( list[0] ) );
+
+	*numMorphWeights = num;
+	*morphWeights = list;
+	//*numJoints = num;
+	//*jointList = list;
+}
+
+/*
+=====================
 idDeclModelDef::ParseAnim
 =====================
 */
@@ -2643,7 +2685,6 @@ bool idDeclModelDef::Parse( const char *text, const int textLength ) {
 			if ( !num ) {
 				src.Warning( "Model '%s' has no joints", filename.c_str() );
 			}
-			if (num > 0) {
 				// set up the joint hierarchy
 				joints.SetGranularity(1);
 				joints.SetNum(num);
@@ -2663,7 +2704,7 @@ bool idDeclModelDef::Parse( const char *text, const int textLength ) {
 					jointParents[i] = joints[i].parentNum;
 					channelJoints[0][i] = i;
 				}
-			}
+				numMorphs = modelHandle->NumMorphs();
 		} else if ( token == "remove" ) {
 			// removes any anims whos name matches
 			if( !src.ReadToken( &token2 ) ) {
@@ -2702,20 +2743,6 @@ bool idDeclModelDef::Parse( const char *text, const int textLength ) {
 				MakeDefault();
 				return false;
 			}
-			//Dynamix gigahack for testing FIXME
-				md5joint = md5joints;
-				for (i = 0; i < num; i++, md5joint++) {
-					joints[i].channel = ANIMCHANNEL_ALL;
-					joints[i].num = static_cast<jointHandle_t>(i);
-					if (md5joint->parent) {
-						joints[i].parentNum = static_cast<jointHandle_t>(md5joint->parent - md5joints);
-					}
-					else {
-						joints[i].parentNum = INVALID_JOINT;
-					}
-					jointParents[i] = joints[i].parentNum;
-					channelJoints[0][i] = i;
-				}
 		} else if ( token == "offset" ) {
 			if ( !src.Parse1DMatrix( 3, offset.ToFloatPtr() ) ) {
 				src.Warning( "Expected vector following 'offset'" );
@@ -2781,10 +2808,38 @@ bool idDeclModelDef::Parse( const char *text, const int textLength ) {
 				channelJoints[ channel ][ num++ ] = jointnum;
 			}
 			channelJoints[ channel ].SetNum( num );
-		} else {
-			src.Warning( "unknown token '%s'", token.c_str() );
-			MakeDefault();
-			return false;
+		} else if (token == "morph") {
+			// set the channel for a group of joints
+			if (!src.ReadToken(&token2)) {
+				src.Warning("Unexpected end of file");
+				MakeDefault();
+				return false;
+			}
+			if (!src.CheckTokenString("(")) {
+				src.Warning("Expected { after '%s'\n", token2.c_str());
+				MakeDefault();
+				return false;
+			}
+			morphIndices_t tempMorph;
+			tempMorph.name = token2;
+			idStr blendNames;
+			while (!src.CheckTokenString(")")) {
+				if (!src.ReadToken(&token2)) {
+					src.Warning("Unexpected end of file");
+					MakeDefault();
+					return false;
+				}
+				blendNames += token2;
+				blendNames += " ";
+			}
+			gameLocal.DPrintf("String thing %s\n", blendNames.c_str());
+			AddIndices(blendNames, tempMorph);
+			gameLocal.DPrintf("tempMorph name %s\n", tempMorph.name.c_str());
+			morphs.Append(tempMorph);
+			} else {
+				src.Warning( "unknown token '%s'", token.c_str() );
+				MakeDefault();
+				return false;
 		}
 	}
 
@@ -2929,6 +2984,15 @@ const idList<jointInfo_t> &idDeclModelDef::Joints( void ) const {
 
 /*
 =====================
+idDeclModelDef::morphs
+=====================
+*/
+const idList<morphIndices_t>& idDeclModelDef::Morphs(void) const {
+	return morphs;
+}
+
+/*
+=====================
 idDeclModelDef::JointParents
 =====================
 */
@@ -2944,6 +3008,21 @@ idDeclModelDef::NumJoints
 int idDeclModelDef::NumJoints( void ) const {
 	return joints.Num();
 }
+
+/*
+=====================
+idDeclModelDef::NumMorphs
+=====================
+*/
+int idDeclModelDef::NumMorphs( void ) const {
+	// Change the name of all these variables, numMorphs != morphs.Num() it's the total number of morph weights
+	if (!modelHandle || modelHandle->IsDefaultModel()) {
+		return 0;
+	}
+
+	return numMorphs;
+}
+
 
 /*
 =====================
@@ -3010,6 +3089,48 @@ idDeclModelDef::GetVisualOffset
 */
 const idVec3 &idDeclModelDef::GetVisualOffset( void ) const {
 	return offset;
+}
+
+/*
+=====================
+idDeclModelDef::AddIndices
+=====================
+*/
+void idDeclModelDef::AddIndices( const char* jointnames, morphIndices_t& morph ) const {
+	const char* pos;
+	idStr				index;
+	int					num;
+
+	if (!modelHandle) {
+		return;
+	}
+
+	// scan through list of joints and add each to the joint list
+	pos = jointnames;
+	while (*pos) {
+		// skip over whitespace
+		while ((*pos != 0) && isspace(*pos)) {
+			pos++;
+		}
+
+		if (!*pos) {
+			// no more names
+			break;
+		}
+
+		// copy joint name
+		index = "";
+
+
+		while ((*pos != 0) && !isspace(*pos)) {
+			index += *pos;
+			pos++;
+		}
+
+		num = atoi(index);
+		gameLocal.Printf("Index %d\n", num);
+		morph.indices.Append(num);
+	}
 }
 
 /***********************************************************************
@@ -3306,6 +3427,10 @@ idRenderModel *idAnimator::SetModel( const char *modelname ) {
 	modelDef->Touch();
 
 	modelDef->SetupJoints( &numJoints, &joints, frameBounds, removeOriginOffset );
+	// Dynamix - morphs
+	modelDef->SetupMorphWeights(&entity->GetMorphController()->numMorphWeights, &entity->GetMorphController()->morphWeights);
+	// Dumb FIXME Dynamix
+	entity->GetMorphController()->SetUpLists();
 	modelDef->ModelHandle()->Reset();
 
 	// set the modelDef on all channels
@@ -5047,3 +5172,738 @@ idRenderModel *idGameEdit::ANIM_CreateMeshForAnim( idRenderModel *model, const c
 
 	return newmodel;
 }
+
+/***********************************************************************
+
+	dnMorphController
+
+***********************************************************************/
+
+/*
+=====================
+dnMorphController::dnMorphController
+=====================
+*/
+dnMorphController::dnMorphController() {
+
+	modelDef = NULL;
+	entity = NULL;
+
+	numMorphWeights = 0;
+	morphWeights = NULL;
+
+	// FIX ALL THIS SHIT
+	//currentMorphDuration.SetGranularity(1);
+	//currentBlendWeight.SetGranularity(1);
+	//blendStartTime.SetGranularity(1);
+	//blendEndTime.SetGranularity(1);
+
+	lastTransformTime = -1;
+	//stoppedAnimatingUpdate	= false;
+	forceUpdate = false;
+
+	//frameBounds.Clear();
+}
+
+/*
+=====================
+dnMorphController::~dnMorphController
+=====================
+*/
+dnMorphController::~dnMorphController() {
+	FreeData();
+}
+
+/*
+=====================
+dnMorphController::Save
+
+archives object for save game file
+=====================
+*/
+void dnMorphController::Save(idSaveGame* savefile) const {
+
+	savefile->WriteModelDef(modelDef);
+	savefile->WriteObject(entity);
+
+	gameLocal.DPrintf("numMorphWeights in save%d\n", numMorphWeights);
+	savefile->WriteInt(numMorphWeights);
+
+
+	//savefile->WriteInt( lastTransformTime );
+	//savefile->WriteBool( forceUpdate );
+
+}
+
+/*
+=====================
+dnMorphController::Restore
+
+unarchives object from save game file
+=====================
+*/
+void dnMorphController::Restore(idRestoreGame* savefile) {
+
+	savefile->ReadModelDef(modelDef);
+	savefile->ReadObject(reinterpret_cast<idClass*&>(entity));
+
+
+	// Just zeroing everything for now, need to write real restore code for the active blends, it can wait until
+	// the design is finished
+	savefile->ReadInt(numMorphWeights);
+	gameLocal.Printf("numMorphWeights  restore %d\n", numMorphWeights);
+	morphWeights = (float*)Mem_Alloc16(numMorphWeights * sizeof(morphWeights[0]));
+	for (int i = 0; i < numMorphWeights; i++) {
+		morphWeights[i] = 0.0f;
+	}
+
+	currentBlendWeight.SetNum(numMorphWeights);
+	for (int i = 0; i < numMorphWeights; i++) {
+		currentBlendWeight[i] = 0.0f;
+	}
+}
+
+/*
+=====================
+dnMorphController::FreeData
+=====================
+*/
+void dnMorphController::FreeData(void) {
+
+	if (entity) {
+		entity->BecomeInactive(TH_ANIMATE);
+	}
+
+	Mem_Free16(morphWeights);
+	morphWeights = NULL;
+	numMorphWeights = 0;
+
+	modelDef = NULL;
+
+	ForceUpdate();
+}
+
+/*
+=====================
+dnMorphController::PushAnims
+=====================
+*/
+/* void dnMorphController::PushAnims( int channelNum, int currentTime, int blendTime ) {
+
+	int			i;
+	idAnimBlend *channel;
+
+	channel = channels[ channelNum ];
+	if ( !channel[ 0 ].GetWeight( currentTime ) || ( channel[ 0 ].starttime == currentTime ) ) {
+		return;
+	}
+
+	for( i = ANIM_MaxAnimsPerChannel - 1; i > 0; i-- ) {
+		channel[ i ] = channel[ i - 1 ];
+	}
+
+	channel[ 0 ].Reset( modelDef );
+	channel[ 1 ].Clear( currentTime, blendTime );
+
+	ForceUpdate();
+} */
+
+/*
+=====================
+dnMorphController::SetModel
+=====================
+*/
+idRenderModel* dnMorphController::SetModel( const char* modelname ) {
+	// No idea if I need to do this 
+	FreeData();
+
+	// check if we're just clearing the model
+	if ( !modelname || !*modelname ) {
+		return NULL;
+	}
+
+	modelDef = static_cast<const idDeclModelDef*>(declManager->FindType(DECL_MODELDEF, modelname, false));
+	if ( !modelDef ) {
+		return NULL;
+	}
+
+	idRenderModel* renderModel = modelDef->ModelHandle();
+	if ( !renderModel ) {
+		modelDef = NULL;
+		return NULL;
+	}
+
+	// make sure model hasn't been purged
+	modelDef->Touch();
+
+	modelDef->ModelHandle()->Reset();
+
+	return modelDef->ModelHandle();
+}
+
+/*
+=====================
+dnMorphController::Size FIXME
+=====================
+*/
+//size_t dnMorphController::Size( void ) const {
+//	return sizeof( *this ) + Allocated();
+//}
+
+/*
+=====================
+dnMorphController::SetEntity
+=====================
+*/
+void dnMorphController::SetEntity( idEntity* ent ) {
+	entity = ent;
+}
+
+/*
+=====================
+dnMorphController::GetEntity
+=====================
+*/
+idEntity* dnMorphController::GetEntity( void ) const {
+	return entity;
+}
+
+/*
+=====================
+idAnimator::GetMorphs
+=====================
+*/
+void dnMorphController::GetMorphs( int* numMorphs, float** morphsPtr ) {
+	*numMorphs = this->numMorphWeights;
+	*morphsPtr = this->morphWeights;
+}
+
+
+/*
+=====================
+dnMorphController::NumMorphs FIXME
+=====================
+*/
+int	dnMorphController::NumMorphs( void ) const {
+	//if ( !modelDef ) {
+	//	return 0;
+	//}
+
+	return modelDef->NumMorphs();
+}
+
+/*
+=====================
+dnMorphController::GetAnim
+=====================
+*/
+/* const idAnim *dnMorphController::GetAnim( int index ) const {
+	if ( !modelDef ) {
+		return NULL;
+	}
+
+	return modelDef->GetAnim( index );
+} */
+
+/*
+=====================
+dnMorphController::GetAnim
+=====================
+*/
+/* int dnMorphController::GetAnim( const char *name ) const {
+	if ( !modelDef ) {
+		return 0;
+	}
+
+	return modelDef->GetAnim( name );
+} */
+
+/*
+=====================
+dnMorphController::HasAnim
+=====================
+*/
+/* bool dnMorphController::HasAnim( const char *name ) const {
+	if ( !modelDef ) {
+		return false;
+	}
+
+	return modelDef->HasAnim( name );
+} */
+
+/*
+=====================
+dnMorphController::ModelHandle
+=====================
+*/
+idRenderModel* dnMorphController::ModelHandle(void) const {
+	if (!modelDef) {
+		return NULL;
+	}
+
+	return modelDef->ModelHandle();
+}
+
+/*
+=====================
+dnMorphController::ModelDef
+=====================
+*/
+const idDeclModelDef* dnMorphController::ModelDef(void) const {
+	return modelDef;
+}
+
+/*
+=====================
+dnMorphController::Clear
+=====================
+*/
+/* void dnMorphController::Clear( int channelNum, int currentTime, int cleartime ) {
+	int			i;
+	idAnimBlend	*blend;
+
+	if ( ( channelNum < 0 ) || ( channelNum >= ANIM_NumAnimChannels ) ) {
+		gameLocal.Error( "dnMorphController::Clear : channel out of range" );
+	}
+
+	blend = channels[ channelNum ];
+	for( i = 0; i < ANIM_MaxAnimsPerChannel; i++, blend++ ) {
+		blend->Clear( currentTime, cleartime );
+	}
+	ForceUpdate();
+} */
+
+/*
+=====================
+dnMorphController::CycleMorph
+=====================
+*/
+void dnMorphController::CycleMorph(int animNum, int currentTime, int blendTime) {
+	if (0) { //FIXME
+		gameLocal.Error("dnMorphController::CycleMorph : channel out of range");
+	}
+
+	//if ( !modelDef || !modelDef->GetAnim( animNum ) ) {
+	//	return;
+	//}
+
+	if (entity) {
+		entity->BecomeActive(TH_ANIMATE);
+	}
+}
+
+/*
+=====================
+dnMorphController::PlayAnim
+=====================
+*/
+/* void dnMorphController::PlayAnim( int channelNum, int animNum, int currentTime, int blendTime ) {
+	if ( ( channelNum < 0 ) || ( channelNum >= ANIM_NumAnimChannels ) ) {
+		gameLocal.Error( "dnMorphController::PlayAnim : channel out of range" );
+	}
+
+	if ( !modelDef || !modelDef->GetAnim( animNum ) ) {
+		return;
+	}
+
+	PushAnims( channelNum, currentTime, blendTime );
+	channels[ channelNum ][ 0 ].PlayAnim( modelDef, animNum, currentTime, blendTime );
+	if ( entity ) {
+		entity->BecomeActive( TH_ANIMATE );
+	}
+} */
+
+/*
+=====================
+dnMorphController::ClearAllMorphs
+=====================
+*/
+void dnMorphController::ClearAllMorphs(void) {
+
+	activeMorphs.Clear();
+	for (int i = 0; i < numMorphWeights; i++) {
+		currentBlendWeight[i] = 0.0f;
+	}
+
+	ForceUpdate();
+}
+
+/*
+=====================
+dnMorphController::startMorph
+=====================
+*/
+void dnMorphController::StartMorph(idStr morphName, int time) {
+	// Need to add variables for startWeight, targetWeight, and rampto0 bool 
+	// (i.e. should it just revert to startWeight after hold or go down to 0 )
+	// That seems pointlessly complicated to me now, maybe if somebody actually wants that
+	int i;
+	morph_t morph;
+	// This doesn't seem right FIXME
+	const idList<morphIndices_t> test = entity->GetAnimator()->ModelDef()->Morphs();
+
+	//gameLocal.Printf("Morph name to set %s\n", morphName.c_str());
+	//gameLocal.Printf("Test.num %d\n", test.Num());
+	for (i = 0; i < test.Num(); i++) {
+		//gameLocal.Printf("Test num %d, name %s\n", i, test[i].name.c_str());
+		if (!test[i].name.Icmp(morphName)) {
+			//gameLocal.Printf("Broke out with index %d\n", i);
+			break;
+		}
+		if ( i == test.Num() - 1 ) {
+			gameLocal.Warning("Could not find morph name in list");
+			return;
+		}
+	}
+
+	for  (int j = 0; j < test[i].indices.Num(); j++ ) {
+		if ( test[i].indices[j] > numMorphWeights) {
+			gameLocal.Warning("Morph index out of range on the model\n");
+			return;
+		}
+	}
+
+	// Move to a constructor at some point
+	morph.name = test[i].name;
+	morph.indices = test[i].indices;
+
+	morph.startTime = gameLocal.time;
+	morph.rampTime = time;
+	morph.holdTime = time;
+	morph.rampDownTime = time;
+	morph.cycle = false;
+	morph.cycleCount = 0;
+	morph.phase = 0;
+	morph.startWeight = 0.0f;
+	morph.targetWeight = 1.0f;
+
+	//gameLocal.DPrintf("MorphNum %d, duration %f \n", morphNum, time);
+	//currentMorphDuration[morphNum] = time;
+	//blendStartTime[morphNum] = gameLocal.time;
+	//blendEndTime[morphNum] = gameLocal.time + time;
+	// Fix this
+	//currentBlendWeight[morphNum] = 0.0f;
+
+	activeMorphs.Append(morph);
+}
+
+/*
+=====================
+dnMorphController::StartMorphDetailed
+=====================
+*/
+void dnMorphController::StartMorphDetailed(idStr morphName, int rampTime, int holdTime, int rampDownTime, bool cycle, float startWeight, float targetWeight) {
+	// Need to add variables for startWeight, targetWeight, and rampto0 bool 
+	// (i.e. should it just revert to startWeight after hold or go down to 0 )
+	int i;
+	morph_t morph;
+	// This doesn't seem right FIXME
+	const idList<morphIndices_t> test = entity->GetAnimator()->ModelDef()->Morphs();
+
+	//gameLocal.Printf("Morph name to set %s\n", morphName.c_str());
+	//gameLocal.Printf("Test.num %d\n", test.Num());
+	for (i = 0; i < test.Num(); i++) {
+		//gameLocal.Printf("Test num %d, name %s\n", i, test[i].name.c_str());
+		if (!test[i].name.Icmp(morphName)) {
+			//gameLocal.Printf("Broke out with index %d\n", i);
+			break;
+		}
+		if (i == test.Num() - 1) {
+			gameLocal.Warning("Could not find morph name in list");
+			return;
+		}
+	}
+
+	// Move to a constructor at some point
+	morph.name = test[i].name;
+	morph.indices = test[i].indices;
+
+	morph.startTime = gameLocal.time;
+	morph.rampTime = rampTime;
+	morph.holdTime = holdTime;
+	morph.rampDownTime = rampDownTime;
+	morph.cycle = false;
+	morph.cycleCount = 0;
+	morph.phase = 0;
+	morph.startWeight = startWeight;
+	morph.targetWeight = targetWeight;
+
+	activeMorphs.Append(morph);
+}
+
+/*
+=====================
+dnMorphController::clearMorph
+=====================
+*/
+void dnMorphController::ClearMorph(int morphNum) {
+	//gameLocal.DPrintf("MorphNum %d, duration %f \n", morphNum, time);
+	// I think I can just remove it from the list and it won't matter
+	activeMorphs.RemoveIndex(morphNum);
+	/* 	currentMorphDuration[morphNum] = 0.0f;
+		blendStartTime[morphNum] = 0.0f;
+		blendEndTime[morphNum] = 0.0f;
+		currentBlendWeight[morphNum] = 0.0f; */
+}
+
+/*
+=====================
+dnMorphController::clearMorph
+=====================
+*/
+void dnMorphController::ClearMorph(idStr morphName) {
+	for (int i = 0; i < activeMorphs.Num(); i++)
+		if (!activeMorphs[i].name.Icmp(morphName)) {
+			//gameLocal.Printf("Found morph with index %d\n", i);
+			for (int j = 0; j < activeMorphs[i].indices.Num(); j++) {
+				currentBlendWeight[activeMorphs[i].indices[j]] = 0.0f;
+			}
+			activeMorphs.RemoveIndex(i);
+			i--;
+		}
+
+
+}
+
+/*
+=====================
+dnMorphController::CalcBlendValues
+=====================
+*/
+void dnMorphController::CalcBlendValues(void) {
+	int elapsedTime;
+	int totalDuration;
+	float blendWeight;
+
+	for (int i = 0; i < activeMorphs.Num(); i++) {
+		morph_t& currentMorph = activeMorphs[i];
+		elapsedTime = gameLocal.time - activeMorphs[i].startTime;
+		totalDuration = activeMorphs[i].rampTime + activeMorphs[i].holdTime + activeMorphs[i].rampDownTime;
+
+		// Ramping up
+		if (currentMorph.phase == 0) {
+
+			blendWeight = (float)elapsedTime / activeMorphs[i].rampTime * currentMorph.targetWeight;
+			if (blendWeight > currentMorph.targetWeight) {
+				blendWeight = currentMorph.targetWeight;
+				currentMorph.phase = 1;
+			}
+			for (int j = 0; j < currentMorph.indices.Num(); j++) {
+				currentBlendWeight[activeMorphs[i].indices[j]] = blendWeight;
+			}
+		}
+		else if (currentMorph.phase == 1) {
+			// holding, just check for the transition to next phase
+
+			// -1 is used for just setting a morph, so don't bother doing anything
+			if (currentMorph.holdTime == -1) {
+				continue;
+			}
+			if (elapsedTime >= currentMorph.rampTime + currentMorph.holdTime) {
+				currentMorph.phase = 2;
+				// Swap this here so I don't have to calculate it
+				currentMorph.startTime = gameLocal.time;
+			}
+		}
+		else if (currentMorph.phase == 2) {
+			// Ramping down
+
+			blendWeight = currentMorph.targetWeight - ((currentMorph.targetWeight - currentMorph.startWeight) * (float)elapsedTime / currentMorph.rampDownTime);
+			//blendWeight = ( 1.0f - ( (float)elapsedTime/currentMorph.rampDownTime )  );
+
+			if ((elapsedTime - currentMorph.rampDownTime >= 0)) {
+				ClearMorph(i);
+				i--;
+			}
+			else {
+				for (int j = 0; j < currentMorph.indices.Num(); j++) {
+					currentBlendWeight[activeMorphs[i].indices[j]] = blendWeight;
+				}
+			}
+		}
+	}
+}
+
+/*
+=====================
+dnMorphController::ServiceAnims
+=====================
+*/
+/* void dnMorphController::ServiceAnims( int fromtime, int totime ) {
+	int			i, j;
+	idAnimBlend	*blend;
+
+	if ( !modelDef ) {
+		return;
+	}
+
+	if ( modelDef->ModelHandle() ) {
+		blend = channels[ 0 ];
+		for( i = 0; i < ANIM_NumAnimChannels; i++ ) {
+			for( j = 0; j < ANIM_MaxAnimsPerChannel; j++, blend++ ) {
+				blend->CallFrameCommands( entity, fromtime, totime );
+			}
+		}
+	}
+
+	if ( !IsAnimating( totime ) ) {
+		stoppedAnimatingUpdate = true;
+		if ( entity ) {
+			entity->BecomeInactive( TH_ANIMATE );
+
+			// present one more time with stopped animations so the renderer can properly recreate interactions
+			entity->BecomeActive( TH_UPDATEVISUALS );
+		}
+	}
+} */
+
+/*
+=====================
+dnMorphController::IsAnimating
+=====================
+*/
+/* bool dnMorphController::IsAnimating( int currentTime ) const {
+	int					i, j;
+	const idAnimBlend	*blend;
+
+	if ( !modelDef || !modelDef->ModelHandle() ) {
+		return false;
+	}
+
+	// if animating with an articulated figure
+	if ( AFPoseJoints.Num() && currentTime <= AFPoseTime ) {
+		return true;
+	}
+
+	blend = channels[ 0 ];
+	for( i = 0; i < ANIM_NumAnimChannels; i++ ) {
+		for( j = 0; j < ANIM_MaxAnimsPerChannel; j++, blend++ ) {
+			if ( !blend->IsDone( currentTime ) ) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+} */
+
+/*
+=====================
+dnMorphController::CreateMorphFrame
+=====================
+*/
+bool dnMorphController::CreateMorphFrame(int currentTime, bool force) {
+	//numMorphWeights = entity->GetAnimator()->ModelDef()->NumMorphs();
+	//gameLocal.DPrintf("numMorphWeights in createMorphFrame %d\n", numMorphWeights);
+
+	if (!entity->GetAnimator()->ModelDef() || !entity->GetAnimator()->ModelDef()->ModelHandle()) {
+		return false;
+	}
+
+	if (!numMorphWeights) {
+		return true;
+	}
+	//numMorphWeights = entity->GetAnimator()->ModelDef()->NumMorphs();
+	//gameLocal.DPrintf("numMorphWeights in createMorphFrame %d\n", numMorphWeights);
+
+	CalcBlendValues();
+	//entity->SetShaderParm(9, currentMorph);
+	//entity->SetShaderParm(10, currentBlendWeight);
+	for (int i = 0; i < numMorphWeights; i++) {
+		morphWeights[i] = currentBlendWeight[i];
+	}
+	//entity->SetShaderParm(10, 1.0f);
+	//gameLocal.DPrintf("Testing currentmorph: %d, weight %f\n", currentMorph[0], currentBlendWeight);
+	return true;
+}
+
+/*
+=====================
+dnMorphController::CreateMorphFrame
+=====================
+*/
+void dnMorphController::SetUpLists(void) {
+
+	int num = numMorphWeights;
+	gameLocal.DPrintf("numMorphWeights in setuplists %d", num);
+	//num = 0;
+	if (num > 0) {
+		currentMorphDuration.SetNum(num);
+		currentBlendWeight.SetNum(num);
+		blendStartTime.SetNum(num);
+		blendEndTime.SetNum(num);
+
+		for (int i = 0; i < num; i++) {
+			currentMorphDuration[i] = 0;
+			currentBlendWeight[i] = 0.0f;
+			blendStartTime[i] = 0;
+			blendEndTime[i] = 0;
+		}
+	}
+}
+
+
+/*
+=====================
+dnMorphController::ForceUpdate
+=====================
+*/
+void dnMorphController::ForceUpdate(void) {
+	lastTransformTime = -1;
+	forceUpdate = true;
+}
+
+/*
+=====================
+dnMorphController::ClearForceUpdate
+=====================
+*/
+void dnMorphController::ClearForceUpdate(void) {
+	forceUpdate = false;
+}
+
+/*
+=====================
+dnMorphController::GetAnimFlags
+=====================
+*/
+/* const animFlags_t dnMorphController::GetAnimFlags( int animNum ) const {
+	animFlags_t result;
+
+	const idAnim *anim = GetAnim( animNum );
+	if ( anim ) {
+		return anim->GetAnimFlags();
+	}
+
+	memset( &result, 0, sizeof( result ) );
+	return result;
+} */
+
+
+/*
+=====================
+dnMorphController::AnimName
+=====================
+*/
+/* const char *dnMorphController::AnimName( int animNum ) const {
+	const idAnim *anim = GetAnim( animNum );
+	if ( anim ) {
+		return anim->Name();
+	} else {
+		return "";
+	}
+} */
+
+/*
+=====================
+dnMorphController::AnimFullName
+=====================
+*/
+/* const char *dnMorphController::AnimFullName( int animNum ) const {
+	const idAnim *anim = GetAnim( animNum );
+	if ( anim ) {
+		return anim->FullName();
+	} else {
+		return "";
+	}
+} */

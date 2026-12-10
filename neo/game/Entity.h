@@ -220,6 +220,8 @@ public:
 	bool					UpdateRenderEntity( renderEntity_s *renderEntity, const renderView_t *renderView );
 	static bool				ModelCallback( renderEntity_s *renderEntity, const renderView_t *renderView );
 	virtual idAnimator *	GetAnimator( void );	// returns animator object used by this entity
+	virtual dnMorphController * GetMorphController( void );	// returns morpy controller object used by this entity Dynamix
+
 
 	// sound
 	virtual bool			CanPlayChatterSounds( void ) const;
@@ -500,6 +502,8 @@ public:
 	void					UpdateAnimation( void );
 
 	virtual idAnimator *	GetAnimator( void );
+	virtual dnMorphController * GetMorphController( void ); // Dynamix
+
 	virtual void			SetModel( const char *modelname );
 
 	bool					GetJointWorldTransform( jointHandle_t jointHandle, int currentTime, idVec3 &offset, idMat3 &axis );
@@ -519,6 +523,8 @@ public:
 
 protected:
 	idAnimator				animator;
+	// Dynamix - morphs
+	dnMorphController		morphController;
 	damageEffect_t *		damageEffects;
 
 private:
@@ -529,6 +535,11 @@ private:
 	void					Event_SetJointAngle( jointHandle_t jointnum, jointModTransform_t transform_type, const idAngles &angles );
 	void					Event_GetJointPos( jointHandle_t jointnum );
 	void					Event_GetJointAngle( jointHandle_t jointnum );
+	// Dynamix - morphs
+	void					Event_StartMorph (const char* morphName, int time );
+	void					Event_StartMorphDetailed( const char* morphName, int upTime, int holdTime, int downTime, int cycle, float startWeight, float targetWeight );// cycle is bool
+	void					Event_ClearMorph( const char* morphName );
+	void					Event_ClearAllMorphs( void );
 };
 
 #endif /* !__GAME_ENTITY_H__ */

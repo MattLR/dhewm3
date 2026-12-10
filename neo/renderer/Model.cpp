@@ -2341,7 +2341,7 @@ bool idRenderModelStatic::FindSurfaceWithId( int id, int &surfaceNum ) {
 
 /*
 =================
-idRenderModelStatic::FindSurfaceWithId
+idRenderModelStatic::NumMorphs
 =================
 */
 int idRenderModelStatic::NumMorphs( void ) const {
