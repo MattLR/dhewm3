@@ -4911,6 +4911,8 @@ const idEventDef EV_StartMorph("startMorph", "sd");
 const idEventDef EV_StartMorphDetailed("startMorphDetailed", "sddddff");
 const idEventDef EV_ClearMorph("clearMorph", "s");
 const idEventDef EV_ClearAllMorphs("clearAllMorphs");
+const idEventDef EV_SetJawFlap("setJawFlap", "sdddff");
+
 
 CLASS_DECLARATION( idEntity, idAnimatedEntity )
 	EVENT( EV_GetJointHandle,		idAnimatedEntity::Event_GetJointHandle )
@@ -4920,11 +4922,12 @@ CLASS_DECLARATION( idEntity, idAnimatedEntity )
 	EVENT( EV_SetJointAngle,		idAnimatedEntity::Event_SetJointAngle )
 	EVENT( EV_GetJointPos,			idAnimatedEntity::Event_GetJointPos )
 	EVENT( EV_GetJointAngle,		idAnimatedEntity::Event_GetJointAngle )
-	//Morphs
-	EVENT(EV_StartMorph, idAnimatedEntity::Event_StartMorph)
-	EVENT(EV_StartMorphDetailed, idAnimatedEntity::Event_StartMorphDetailed)
-	EVENT(EV_ClearMorph, idAnimatedEntity::Event_ClearMorph)
-	EVENT(EV_ClearAllMorphs, idAnimatedEntity::Event_ClearAllMorphs)
+	// Morphs + lipsync
+	EVENT(EV_StartMorph, 			idAnimatedEntity::Event_StartMorph)
+	EVENT(EV_StartMorphDetailed, 	idAnimatedEntity::Event_StartMorphDetailed)
+	EVENT(EV_ClearMorph,			idAnimatedEntity::Event_ClearMorph)
+	EVENT(EV_ClearAllMorphs, 		idAnimatedEntity::Event_ClearAllMorphs)
+	EVENT(EV_SetJawFlap, 			idAnimatedEntity::Event_SetJawFlap)
 END_CLASS
 
 /*
@@ -5501,4 +5504,15 @@ returns the orientation of the joint in worldspace
 */
 void idAnimatedEntity::Event_ClearAllMorphs(void) {
 	morphController.ClearAllMorphs();
+}
+
+/*
+================
+idAnimatedEntity::Event_StartMorphDetailed
+
+returns the orientation of the joint in worldspace
+================
+*/
+void idAnimatedEntity::Event_SetJawFlap(const char* viseme, int startTime, int upTime, int holdTime, float targetWeight, float targetAngle) {
+	morphController.SetJawFlap(viseme, startTime, upTime, holdTime, targetWeight, targetAngle);
 }

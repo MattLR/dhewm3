@@ -660,6 +660,23 @@ typedef struct {
 	float targetWeight;
 } morph_t;
 
+typedef struct {
+	int		startTime;
+	int 	rampTime;
+	int		holdTime;
+	int		rampDownTime;
+
+	int		phase;			// 0 = ramping up, 1 = holding, 2 = ramping down
+
+	// Will have different interp/curve types later when I work this out, also anim linked morphs at some point
+	// curve curve
+	float startWeight; // % of max angle
+	float targetWeight;
+	float startAngle;
+	float targetAngle;
+	float difference;
+} jawFlap_t;
+
 /*
 ==============================================================================================
 
@@ -708,17 +725,22 @@ public:
 	// Work out if I need animBlend equivalent Dynamix
 	//idAnimBlend					*CurrentAnim( int channelNum );
 	//void						Clear( int channelNum, int currentTime, int cleartime );
-	void						CycleMorph(int animnum, int currenttime, int blendtime);
+	void						CycleMorph( int animnum, int currenttime, int blendtime );
 	//void						PlayAnim( int channelNum, int animnum, int currenttime, int blendTime );
 	//void						PlaySequence // For lipsyncs and stuff later
 
-	void						ClearMorph(int morphNum); // when you have the list index
-	void						ClearMorph(idStr morphName); // normal way
-	void						ClearMorphs(jointHandle_t surface); // per surface
-	void						ClearAllMorphs(void); // whole entity
-	void						StartMorph(idStr morphName, int time);
-	void						StartMorphDetailed(idStr morphName, int rampTime, int holdTime, int rampDownTime, bool cycle, float startWeight, float targetWeight);
-	void						CalcBlendValues(void);
+	void						ClearMorph( int morphNum ); // when you have the list index
+	void						ClearMorph( idStr morphName ); // normal way
+	void						ClearMorphs( jointHandle_t surface ); // per surface
+	void						ClearAllMorphs( void ); // whole entity
+	void						StartMorph( idStr morphName, int time );
+	void						StartMorphDetailed( idStr morphName, int rampTime, int holdTime, int rampDownTime, bool cycle, float startWeight, float targetWeight );
+	// Moving to lipsync class later
+	void						SetJawFlap( idStr viseme, int startTime, int rampTime, int holdTime, float targetWeight, float targetAngle );
+	void						CalcBlendValues( void );
+	void						CalcJawValue( void );
+	void						ServiceJawQueue( void );
+
 
 	// Might be useful, morphs don't work in the same way but if you have a 
 	// global speed change I guess this could help
@@ -749,6 +771,10 @@ private:
 	float* morphWeights;
 
 	idList<morph_t>				activeMorphs;
+	// Move to lip sync class later
+	jawFlap_t					jawFlap;
+	float						currentJawAngle;
+	bool						isLipSyncing;
 
 	mutable int					lastTransformTime;		// mutable because the value is updated in CreateFrame
 	bool						forceUpdate;
@@ -763,6 +789,7 @@ private:
 	idList<int>					blendStartTime;
 	idList<int>					blendEndTime;
 	bool						cycleMorph;
+	idList<jawFlap_t>			queuedFlaps;
 };
 
 #endif /* !__ANIM_H__ */

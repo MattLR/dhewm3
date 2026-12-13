@@ -5191,6 +5191,8 @@ dnMorphController::dnMorphController() {
 
 	numMorphWeights = 0;
 	morphWeights = NULL;
+	currentJawAngle = 0;
+	isLipSyncing = false;
 
 	// FIX ALL THIS SHIT
 	//currentMorphDuration.SetGranularity(1);
@@ -5600,15 +5602,19 @@ void dnMorphController::StartMorphDetailed(idStr morphName, int rampTime, int ho
 	// This doesn't seem right FIXME
 	const idList<morphIndices_t> test = entity->GetAnimator()->ModelDef()->Morphs();
 
+	if ( test.Num() == 0 ) {
+		gameLocal.Warning("No morphs");
+		return;
+	}
 	//gameLocal.Printf("Morph name to set %s\n", morphName.c_str());
 	//gameLocal.Printf("Test.num %d\n", test.Num());
-	for (i = 0; i < test.Num(); i++) {
+	for ( i = 0; i < test.Num(); i++ ) {
 		//gameLocal.Printf("Test num %d, name %s\n", i, test[i].name.c_str());
-		if (!test[i].name.Icmp(morphName)) {
+		if ( !test[i].name.Icmp(morphName) ) {
 			//gameLocal.Printf("Broke out with index %d\n", i);
 			break;
 		}
-		if (i == test.Num() - 1) {
+		if ( i == test.Num() - 1 ) {
 			gameLocal.Warning("Could not find morph name in list");
 			return;
 		}
@@ -5629,6 +5635,36 @@ void dnMorphController::StartMorphDetailed(idStr morphName, int rampTime, int ho
 	morph.targetWeight = targetWeight;
 
 	activeMorphs.Append(morph);
+}
+
+/*
+=====================
+dnMorphController::SetJawFlap
+=====================
+*/
+void dnMorphController::SetJawFlap( idStr viseme, int startTime, int rampTime, int holdTime, float targetWeight, float targetAngle ) {
+
+	gameLocal.Printf("Setting jaw flap %s\n", viseme.c_str());
+	// Viseme should probably be an enum or something but I'll fix that later
+	// I'll have an array of viseme angle values and just grab it from there
+
+	// Need to add variables for startWeight, targetWeight, and rampto0 bool 
+	// (i.e. should it just revert to startWeight after hold or go down to 0 )
+	jawFlap_t thisJawFlap;
+
+	// Move to a constructor at some point
+	thisJawFlap.startTime = gameLocal.time + startTime;
+	thisJawFlap.rampTime = rampTime;
+	thisJawFlap.holdTime = holdTime;
+	thisJawFlap.phase = 0;
+	thisJawFlap.targetWeight = targetWeight;
+	thisJawFlap.startAngle = currentJawAngle;
+	thisJawFlap.targetAngle = targetAngle; // listofangles viseme match * targetweight eventually, hacked for now
+	
+	queuedFlaps.Append( thisJawFlap );
+	gameLocal.Printf("Added jaw to queue\n");
+
+	isLipSyncing = true;
 }
 
 /*
@@ -5691,8 +5727,7 @@ void dnMorphController::CalcBlendValues(void) {
 			for (int j = 0; j < currentMorph.indices.Num(); j++) {
 				currentBlendWeight[activeMorphs[i].indices[j]] = blendWeight;
 			}
-		}
-		else if (currentMorph.phase == 1) {
+		} else if (currentMorph.phase == 1) {
 			// holding, just check for the transition to next phase
 
 			// -1 is used for just setting a morph, so don't bother doing anything
@@ -5704,8 +5739,7 @@ void dnMorphController::CalcBlendValues(void) {
 				// Swap this here so I don't have to calculate it
 				currentMorph.startTime = gameLocal.time;
 			}
-		}
-		else if (currentMorph.phase == 2) {
+		} else if (currentMorph.phase == 2) {
 			// Ramping down
 
 			blendWeight = currentMorph.targetWeight - ((currentMorph.targetWeight - currentMorph.startWeight) * (float)elapsedTime / currentMorph.rampDownTime);
@@ -5714,13 +5748,88 @@ void dnMorphController::CalcBlendValues(void) {
 			if ((elapsedTime - currentMorph.rampDownTime >= 0)) {
 				ClearMorph(i);
 				i--;
-			}
-			else {
+			} else {
 				for (int j = 0; j < currentMorph.indices.Num(); j++) {
 					currentBlendWeight[activeMorphs[i].indices[j]] = blendWeight;
 				}
 			}
 		}
+	}
+}
+
+/*
+=====================
+dnMorphController::CalcJawValue
+=====================
+*/
+void dnMorphController::CalcJawValue( void ) {
+	int elapsedTime;
+	int totalDuration;
+	float JawAngle = currentJawAngle;
+
+	elapsedTime = gameLocal.time - jawFlap.startTime;
+	totalDuration = jawFlap.rampTime + jawFlap.holdTime + jawFlap.rampDownTime;
+
+	if ( jawFlap.phase == 0 ) {
+			JawAngle = jawFlap.startAngle + jawFlap.difference * ((float)elapsedTime / jawFlap.rampTime);
+			if ( elapsedTime >= jawFlap.rampTime ) {
+				JawAngle = jawFlap.targetAngle;
+				jawFlap.phase = 1;
+			}
+		} else if ( jawFlap.phase == 1 ) {
+			// holding, just check for the transition to next phase
+			if ( elapsedTime >= jawFlap.rampTime + jawFlap.holdTime ) {
+				// Should clear this and say lipsyncing = 0 probably
+				if ( queuedFlaps.Num() == 0 ) {
+					isLipSyncing = false;
+					JawAngle = 0;
+				}
+			}
+		} 
+
+
+	currentJawAngle = JawAngle;
+	//gameLocal.Printf("Current jaw angle%f\n", currentJawAngle);
+	idAngles angles(0, 0, JawAngle);
+	idMat3 mat;
+	mat = angles.ToMat3();
+
+	jointHandle_t handle = entity->GetAnimator()->GetJointHandle("Jaw");
+
+	entity->GetAnimator()->SetJointAxis( handle, JOINTMOD_LOCAL, mat );
+}
+
+/*
+=====================
+dnMorphController::ServiceJawQueue
+=====================
+*/
+void dnMorphController::ServiceJawQueue( void ) {
+	if ( queuedFlaps.Num() == 0 ) {
+		gameLocal.DPrintf("No queued jaws\n");
+		return;
+	}
+	if ( queuedFlaps[0].startTime <= gameLocal.time ) {
+
+		queuedFlaps[0].startAngle = currentJawAngle;
+		// This can be negative, use magnitude and check
+		float maxDifference = (queuedFlaps[0].rampTime / 6); // jaw angles can't travel as far as the nominal angle in the middle of a word
+		float difference = queuedFlaps[0].targetAngle - currentJawAngle;
+		if ( fabsf(difference) < maxDifference ) {
+			queuedFlaps[0].difference = difference;
+		} else {
+			if ( difference >= 0 ) {
+				queuedFlaps[0].difference = maxDifference;
+				queuedFlaps[0].targetAngle = queuedFlaps[0].startAngle + maxDifference;
+			} else {
+				queuedFlaps[0].difference = -maxDifference;
+				queuedFlaps[0].targetAngle = queuedFlaps[0].startAngle - maxDifference;
+			}
+		}
+
+		jawFlap = queuedFlaps[0];
+		queuedFlaps.RemoveIndex(0);
+		gameLocal.Printf("Popped off queue 0\n");
 	}
 }
 
@@ -5800,6 +5909,11 @@ bool dnMorphController::CreateMorphFrame(int currentTime, bool force) {
 		return false;
 	}
 
+	if ( isLipSyncing ) {
+		ServiceJawQueue();
+		CalcJawValue();
+	}
+
 	if (!numMorphWeights) {
 		return true;
 	}
@@ -5807,6 +5921,10 @@ bool dnMorphController::CreateMorphFrame(int currentTime, bool force) {
 	//gameLocal.DPrintf("numMorphWeights in createMorphFrame %d\n", numMorphWeights);
 
 	CalcBlendValues();
+	// This is going to be moved out to a dnLipSyncController class owned by idActor eventually, which will then become a FaceControllerClass 
+	//that feeds managed morphs into this class and does the lipsync etc, but this is fine for initial testing
+
+	
 	//entity->SetShaderParm(9, currentMorph);
 	//entity->SetShaderParm(10, currentBlendWeight);
 	for (int i = 0; i < numMorphWeights; i++) {

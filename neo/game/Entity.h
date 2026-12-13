@@ -540,6 +540,7 @@ private:
 	void					Event_StartMorphDetailed( const char* morphName, int upTime, int holdTime, int downTime, int cycle, float startWeight, float targetWeight );// cycle is bool
 	void					Event_ClearMorph( const char* morphName );
 	void					Event_ClearAllMorphs( void );
+	void					Event_SetJawFlap( const char* viseme, int startTime, int upTime, int holdTime, float targetWeight, float targetAngle );
 };
 
 #endif /* !__GAME_ENTITY_H__ */
