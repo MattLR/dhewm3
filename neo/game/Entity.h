@@ -541,6 +541,7 @@ private:
 	void					Event_ClearMorph( const char* morphName );
 	void					Event_ClearAllMorphs( void );
 	void					Event_SetJawFlap( const char* viseme, int startTime, int upTime, int holdTime, float targetWeight, float targetAngle );
+	void					Event_FaceSequence(const char* fileName);
 };
 
 #endif /* !__GAME_ENTITY_H__ */

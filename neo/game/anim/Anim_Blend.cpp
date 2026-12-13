@@ -5973,6 +5973,60 @@ void dnMorphController::ForceUpdate(void) {
 
 /*
 =====================
+dnMorphController::ParseFace
+=====================
+*/
+void dnMorphController::ParseFace( const char* fileName ) {
+	idLexer parser(LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS);
+	idToken		token;
+	//morph_t tempMorph; // Add morph queuing
+	jawFlap_t tempJaw;
+	int numEntries;
+
+	if ( !parser.LoadFile(fileName) ) {
+		gameLocal.Warning("Couldn't open face file %s\n", fileName);
+		return;
+	}
+	
+	parser.ExpectTokenString("numEntries");
+	numEntries = parser.ParseInt();
+
+	for ( int i = 0; i < numEntries; i++ ) {
+		parser.ReadToken(&token);
+		if ( idStr::Icmp(token, "JAW") == 0 ) {
+			parser.ReadToken(&token);
+			tempJaw.startTime = gameLocal.time + parser.ParseInt();
+			tempJaw.rampTime = parser.ParseInt();
+			tempJaw.holdTime = parser.ParseInt();
+			tempJaw.targetWeight = parser.ParseFloat();
+			tempJaw.targetAngle = parser.ParseFloat();
+			tempJaw.phase = 0;
+			tempJaw.startAngle = currentJawAngle;
+
+			queuedFlaps.Append(tempJaw);
+			gameLocal.Printf("Added jaw to queue from parse\n");
+
+			isLipSyncing = true; // Fix this, add a function that does both or something
+
+		} else {
+			parser.ReadToken(&token);
+			parser.ParseInt();
+			parser.ParseInt();
+			parser.ParseInt();
+			parser.ParseInt();
+			parser.ParseBool();
+			parser.ParseFloat();
+			parser.ParseFloat();
+		}
+
+	}
+
+
+
+}
+
+/*
+=====================
 dnMorphController::ClearForceUpdate
 =====================
 */

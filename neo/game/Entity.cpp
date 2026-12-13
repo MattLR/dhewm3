@@ -4912,6 +4912,7 @@ const idEventDef EV_StartMorphDetailed("startMorphDetailed", "sddddff");
 const idEventDef EV_ClearMorph("clearMorph", "s");
 const idEventDef EV_ClearAllMorphs("clearAllMorphs");
 const idEventDef EV_SetJawFlap("setJawFlap", "sdddff");
+const idEventDef EV_FaceSequence("faceSequence", "s");
 
 
 CLASS_DECLARATION( idEntity, idAnimatedEntity )
@@ -4928,6 +4929,7 @@ CLASS_DECLARATION( idEntity, idAnimatedEntity )
 	EVENT(EV_ClearMorph,			idAnimatedEntity::Event_ClearMorph)
 	EVENT(EV_ClearAllMorphs, 		idAnimatedEntity::Event_ClearAllMorphs)
 	EVENT(EV_SetJawFlap, 			idAnimatedEntity::Event_SetJawFlap)
+	EVENT(EV_FaceSequence,			idAnimatedEntity::Event_FaceSequence)
 END_CLASS
 
 /*
@@ -5515,4 +5517,15 @@ returns the orientation of the joint in worldspace
 */
 void idAnimatedEntity::Event_SetJawFlap(const char* viseme, int startTime, int upTime, int holdTime, float targetWeight, float targetAngle) {
 	morphController.SetJawFlap(viseme, startTime, upTime, holdTime, targetWeight, targetAngle);
+}
+
+/*
+================
+idAnimatedEntity::Event_StartMorphDetailed
+
+returns the orientation of the joint in worldspace
+================
+*/
+void idAnimatedEntity::Event_FaceSequence(const char* fileName) {
+	morphController.ParseFace(fileName);
 }

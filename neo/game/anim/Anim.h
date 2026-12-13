@@ -712,15 +712,16 @@ public:
 
 	bool						IsMorphing(int currentTime) const;
 
-	idRenderModel* SetModel(const char* modelname);
-	idRenderModel* ModelHandle(void) const;
-	const idDeclModelDef* ModelDef(void) const;
+	idRenderModel* SetModel( const char* modelname );
+	idRenderModel* ModelHandle( void ) const;
+	const idDeclModelDef* ModelDef( void ) const;
 
-	void						ForceUpdate(void);
-	void						ClearForceUpdate(void);
-	bool						CreateMorphFrame(int animtime, bool force);
+	void						ForceUpdate( void );
+	void						ClearForceUpdate( void );
+	bool						CreateMorphFrame( int animtime, bool force );
 	//bool						GetBounds( int currentTime, idBounds &bounds ); Maybe, don't think so though
-	void						SetUpLists(void);
+	void						SetUpLists( void );
+	void						ParseFace( const char* fileName );
 
 	// Work out if I need animBlend equivalent Dynamix
 	//idAnimBlend					*CurrentAnim( int channelNum );
